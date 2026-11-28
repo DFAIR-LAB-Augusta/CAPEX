@@ -124,6 +124,12 @@ This loads configs, validates them, and prints the execution plan without runnin
 
 ---
 
+### Select the capture interface
+
+Use `--interface <name>` to explicitly select the passive capture NIC. If omitted,
+tcpdump retains its legacy interface-selection behavior. The dry-run output reports
+which interface was requested; it does not prove the interface exists or receives mirrored traffic.
+
 ### Run full capture
 
 ```bash
