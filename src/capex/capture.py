@@ -24,12 +24,17 @@ class TcpdumpCapture:
     binary: str = 'tcpdump'
     process: subprocess.Popen[str] | None = None
     start_check_delay_seconds: float = START_CHECK_DELAY_SECONDS
+    interface: str | None = None
 
     def start(self, output_path: Path) -> None:
         if self.process is not None:
             raise CaptureError('tcpdump capture already running')
 
-        process = self.runner.popen([self.binary, '-w', str(output_path)])
+        args = [self.binary]
+        if self.interface is not None:
+            args.extend(['-i', self.interface])
+        args.extend(['-w', str(output_path)])
+        process = self.runner.popen(args)
 
         if self.start_check_delay_seconds > 0:
             time.sleep(self.start_check_delay_seconds)
