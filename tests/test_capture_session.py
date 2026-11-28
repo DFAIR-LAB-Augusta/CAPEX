@@ -112,6 +112,7 @@ def test_run_starts_and_stops_tcpdump_capture(tmp_path, monkeypatch) -> None:
 
     device = DeviceConfig(name='dev1', ip='192.168.1.1')
     config = CaptureConfig(
+        interface='mirror0',
         duration_seconds=4,
         safe_period_seconds=1,
         output_dir=tmp_path,
@@ -125,7 +126,7 @@ def test_run_starts_and_stops_tcpdump_capture(tmp_path, monkeypatch) -> None:
     session.run(device=device, attacks=[attack])
 
     assert len(runner.popen_calls) == 1
-    assert runner.popen_calls[0][0] == 'tcpdump'
+    assert runner.popen_calls[0][:3] == ['tcpdump', '-i', 'mirror0']
     (pcap_arg,) = [arg for arg in runner.popen_calls[0] if arg.endswith('_flow.pcap')]
     assert pcap_arg.startswith(str(tmp_path / 'dev1_'))
 
