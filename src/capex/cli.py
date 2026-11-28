@@ -8,6 +8,7 @@ from capex.config import load_attacks, load_devices
 from capex.logging_utils import configure_logging
 from capex.models import CaptureConfig
 from capex.paths import ensure_capture_directories
+from capex.preflight import validate_passive_preflight
 from capex.runner import CommandRunner
 from capex.services.capture_session import CaptureSession
 from capex.validation import (
@@ -35,6 +36,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path('configs/attacks.yaml'),
         help='Path to attacks YAML file',
     )
+    parser.add_argument('--preflight', action='store_true', help='Check passive capture prerequisites and exit')
+    parser.add_argument('--min-free-mib', type=int, default=1024, help='Minimum available disk space in MiB')
     parser.add_argument('--interface', help='Explicit tcpdump capture interface')
     parser.add_argument('--capture-only', action='store_true', help='Collect passive traffic without executing attacks')
     parser.add_argument(
@@ -80,6 +83,10 @@ def main() -> int:
     args = parser.parse_args()
 
     configure_logging(verbose=args.verbose)
+    if args.min_free_mib < 1:
+        parser.error('--min-free-mib must be positive')
+    if args.preflight and (not args.capture_only or args.dry_run):
+        parser.error('--preflight requires --capture-only and cannot be combined with --dry-run')
 
     if not args.capture_only:
         validate_config_paths(devices_path=args.devices, attacks_path=args.attacks)
@@ -100,6 +107,10 @@ def main() -> int:
     if config.capture_only:
         if args.dry_run:
             print(f'capture_only=true interface={config.interface} duration_seconds={config.duration_seconds}')
+            return 0
+        validate_passive_preflight(config, args.min_free_mib * 1024 * 1024)
+        if args.preflight:
+            print('PASS: passive capture preflight')
             return 0
         ensure_capture_directories(config)
         CaptureSession(runner=CommandRunner(), config=config).run_passive()
