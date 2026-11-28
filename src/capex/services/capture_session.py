@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import logging
+import platform
 import time
+
+from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, distribution
 
 from typing import TYPE_CHECKING
 
@@ -88,18 +93,39 @@ class CaptureSession:
             binary=self._config.tcpdump_binary,
             interface=self._config.interface,
         )
-        capture.start(pcap_path)
+        started_at = datetime.now(UTC)
+        status = 'failed'
         try:
-            time.sleep(self._config.duration_seconds)
-        finally:
+            capture.start(pcap_path)
             try:
-                capture.stop()
+                time.sleep(self._config.duration_seconds)
             finally:
-                if capture.statistics is not None:
-                    stats_path = self._config.log_dir / f'{session_id}_capture_stats.json'
-                    with stats_path.open('x', encoding='utf-8') as handle:
-                        json.dump(capture.statistics, handle, indent=2)
-                        handle.write('\n')
+                capture.stop()
+            status = 'complete'
+        finally:
+            ended_at = datetime.now(UTC)
+            if capture.statistics is not None:
+                stats_path = self._config.log_dir / f'{session_id}_capture_stats.json'
+                with stats_path.open('x', encoding='utf-8') as handle:
+                    json.dump(capture.statistics, handle, indent=2)
+                    handle.write('\n')
+            metadata = {
+                'session_id': session_id,
+                'mode': 'passive',
+                'status': status,
+                'started_at_utc': started_at.isoformat(),
+                'ended_at_utc': ended_at.isoformat(),
+                'host': platform.node(),
+                'config': self._config.model_dump(mode='json'),
+                'software': {name: _package_provenance(name) for name in ('capex', 'cicflowmeter')},
+                'pcap': str(pcap_path),
+                'pcap_sha256': _file_sha256(pcap_path),
+                'capture_statistics': capture.statistics,
+            }
+            metadata_path = self._config.log_dir / f'{session_id}_metadata.json'
+            with metadata_path.open('x', encoding='utf-8') as handle:
+                json.dump(metadata, handle, indent=2)
+                handle.write('\n')
 
     def _run_attacks(
         self,
@@ -167,3 +193,19 @@ class CaptureSession:
                     line += f', {detail}'
                 handle.write(line + '\n')
                 handle.flush()
+
+
+def _package_provenance(name: str) -> dict:
+    try:
+        package = distribution(name)
+    except PackageNotFoundError:
+        return {'version': None, 'direct_url': None}
+    direct_url = package.read_text('direct_url.json')
+    return {'version': package.version, 'direct_url': json.loads(direct_url) if direct_url else None}
+
+
+def _file_sha256(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    with path.open('rb') as handle:
+        return hashlib.file_digest(handle, 'sha256').hexdigest()
