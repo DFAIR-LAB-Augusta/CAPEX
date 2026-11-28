@@ -123,7 +123,9 @@ def test_start_uses_explicit_interface(tmp_path) -> None:
 
 
 def test_parse_capture_statistics() -> None:
-    assert parse_capture_statistics('12 packets captured\n15 packets received by filter\n3 packets dropped by kernel') == {
+    assert parse_capture_statistics(
+        '12 packets captured\n15 packets received by filter\n3 packets dropped by kernel'
+    ) == {
         'captured': 12,
         'received_by_filter': 15,
         'dropped_by_kernel': 3,
