@@ -15,7 +15,9 @@ class _FakeProcess:
     def poll(self):
         return self.returncode
 
-    def communicate(self):
+    def communicate(self, timeout=None):
+        if timeout is not None:
+            self.wait(timeout)
         return '', ''
 
     def terminate(self) -> None:
