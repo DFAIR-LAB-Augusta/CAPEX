@@ -9,6 +9,7 @@ min_free="${RG3_MIN_FREE_MIB:-10240}"
 
 usage() {
     printf '%s\n' 'Usage: rg3-capture.sh status|preflight|smoke|pilot|short|baseline|extended [--dry-run]'
+    printf '%s\n' 'Usage: rg3-capture.sh extract|verify SESSION_DIRECTORY'
     printf '%s\n' 'Set CAPTURE_IFACE to the dedicated mirror interface before running a capture.'
 }
 command="${1:-}"
@@ -17,6 +18,16 @@ if [[ "$command" == status ]]; then
     git -C "$repo" rev-parse HEAD
     ip -br link
     exit 0
+fi
+if [[ "$command" == extract || "$command" == verify ]]; then
+    [[ $# == 2 ]] || { usage; exit 2; }
+    session="$(realpath -e -- "$2")"
+    sessions="$(realpath -e -- "$root/sessions")"
+    [[ "$(dirname -- "$session")" == "$sessions" ]] || { echo 'Not an RG3 session directory.' >&2; exit 2; }
+    exec 9>"$root/.capture.lock"
+    flock -n 9 || { echo 'A capture or verification is already running.' >&2; exit 1; }
+    cd "$repo"
+    exec uv run --locked --group scripting python scripts/verify_rg3.py "$command" "$session"
 fi
 case "$command" in
     preflight|smoke) duration=60 ;;

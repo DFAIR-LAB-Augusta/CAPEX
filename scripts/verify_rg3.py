@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+
+from pathlib import Path
+
+
+def digest(path: Path) -> str:
+    with path.open('rb') as handle:
+        return hashlib.file_digest(handle, 'sha256').hexdigest()
+
+
+def verify_capture(session: Path) -> Path:
+    (metadata_path,) = (session / 'logs').glob('*_metadata.json')
+    metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
+    (pcap,) = (session / 'raw').glob('*.pcap')
+    if metadata['mode'] != 'passive' or metadata['status'] != 'complete':
+        raise ValueError('Capture did not complete successfully.')
+    if digest(pcap) != metadata['pcap_sha256']:
+        raise ValueError('PCAP checksum mismatch.')
+    stats = metadata['capture_statistics'] or {}
+    if stats.get('dropped_by_kernel') != 0 or not stats.get('captured'):
+        raise ValueError('Capture has drops, unknown counters, or no captured packets.')
+    return pcap
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument('command', choices=['extract', 'verify'])
+    parser.add_argument('session', type=Path)
+    args = parser.parse_args()
+    pcap = verify_capture(args.session)
+    flows = args.session / 'flows'
+    csv_path = flows / f'{pcap.stem}.csv'
+    manifest = flows / 'sha256.json'
+    if args.command == 'extract':
+        flows.mkdir(exist_ok=False)
+        subprocess.run(
+            [sys.executable, '-m', 'cicflowmeter.sniffer', '-f', str(pcap), '-c', str(csv_path)],
+            check=True,
+        )
+        with manifest.open('x', encoding='utf-8') as handle:
+            json.dump({'pcap': digest(pcap), 'csv': digest(csv_path)}, handle, indent=2)
+            handle.write('\n')
+    elif manifest.exists():
+        expected = json.loads(manifest.read_text(encoding='utf-8'))
+        if expected != {'pcap': digest(pcap), 'csv': digest(csv_path)}:
+            raise ValueError('Extraction checksum mismatch.')
+    print(f'PASS: {args.command} {pcap}')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
