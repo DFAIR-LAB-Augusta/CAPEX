@@ -130,6 +130,13 @@ Use `--interface <name>` to explicitly select the passive capture NIC. If omitte
 tcpdump retains its legacy interface-selection behavior. The dry-run output reports
 which interface was requested; it does not prove the interface exists or receives mirrored traffic.
 
+### Passive capture only
+
+For benign collection on an authorized lab mirror interface, use `uv run --locked capex
+--capture-only --interface <name> --duration-seconds 60` (one line). This creates one
+interface-wide PCAP without loading device or attack configurations. Use `--dry-run`
+to review the requested interface and duration without starting tcpdump.
+
 ### Run full capture
 
 ```bash
