@@ -12,6 +12,10 @@ if TYPE_CHECKING:
 
 def validate_capture_config(config: CaptureConfig) -> None:
     """Validate cross-field capture configuration constraints."""
+    if config.capture_only:
+        if config.interface is None:
+            raise ValidationError('Capture-only mode requires an explicit interface.')
+        return
     if 2 * config.safe_period_seconds >= config.duration_seconds:
         msg = (
             'twice safe_period_seconds must be less than duration_seconds. '
