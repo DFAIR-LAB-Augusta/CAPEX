@@ -22,7 +22,7 @@ for pcap_file in "${pcap_files[@]}"; do
     csv_file="$FLOW_DIR/${base_name}.csv"
 
     echo "Processing: $pcap_file -> $csv_file"
-    uv run --group scripting python -m cicflowmeter.sniffer -f "$pcap_file" -c "$csv_file"
+    uv run --locked --group scripting python -m cicflowmeter.sniffer -f "$pcap_file" -c "$csv_file"
 done
 
 echo "All PCAP files processed successfully."
