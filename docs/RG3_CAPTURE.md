@@ -51,6 +51,8 @@ bash scripts/rg3-capture.sh extract "$SESSION_DIR"
 bash scripts/rg3-capture.sh verify "$SESSION_DIR"
 ```
 
+After the independent accounting command is available, run `bash scripts/rg3-capture.sh account "$SESSION_DIR"`. It requires tshark and a completed extraction. Treat a mismatch as an acceptance failure; inspect protocol exclusions and encapsulations before proceeding.
+
 Use the short (1h), baseline (8h), or extended (24h) profile only after pilot
 acceptance. These are operational defaults, not scientific sample-size decisions.
 
