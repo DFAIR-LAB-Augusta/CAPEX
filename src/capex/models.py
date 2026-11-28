@@ -222,6 +222,7 @@ class CaptureConfig(BaseModel):
     output_dir: Path = Path('data/raw')
     log_dir: Path = Path('data/logs')
     tcpdump_binary: str = 'tcpdump'
+    interface: str | None = Field(default=None, min_length=1)
 
 
 class DeviceFile(BaseModel):

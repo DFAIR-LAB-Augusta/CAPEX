@@ -49,6 +49,7 @@ class CaptureSession:
         capture = TcpdumpCapture(
             runner=self._runner,
             binary=self._config.tcpdump_binary,
+            interface=self._config.interface,
         )
 
         capture.start(pcap_path)

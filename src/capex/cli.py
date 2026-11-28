@@ -35,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path('configs/attacks.yaml'),
         help='Path to attacks YAML file',
     )
+    parser.add_argument('--interface', help='Explicit tcpdump capture interface')
     parser.add_argument(
         '--duration-seconds',
         type=int,
@@ -85,6 +86,7 @@ def main() -> int:
     )
 
     config = CaptureConfig(
+        interface=args.interface,
         duration_seconds=args.duration_seconds,
         safe_period_seconds=args.safe_period_seconds,
         output_dir=args.output_dir,
@@ -106,6 +108,7 @@ def main() -> int:
         devices = [device for device in devices if device.name in allowed]
 
     if args.dry_run:
+        print(f'capture_interface={config.interface or "tcpdump-default"}')
         for device in devices:
             print(f'device={device.name} ip={device.ip}')
         for attack in attacks:
