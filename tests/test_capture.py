@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from capex.capture import TcpdumpCapture
+from capex.capture import TcpdumpCapture, parse_capture_statistics
 from capex.exceptions import CaptureError
 
 
@@ -21,7 +21,9 @@ class _FakeProcess:
     def poll(self) -> int | None:
         return self.returncode
 
-    def communicate(self) -> tuple[str, str]:
+    def communicate(self, timeout=None) -> tuple[str, str]:
+        if timeout is not None:
+            self.wait(timeout)
         return '', self._stderr
 
     def terminate(self) -> None:
@@ -95,7 +97,8 @@ def test_stop_kills_process_that_does_not_terminate_in_time() -> None:
     process._timeout_on_first_wait = True
     capture = TcpdumpCapture(runner=_FakeRunner(process), process=process)
 
-    capture.stop()
+    with pytest.raises(CaptureError, match='did not complete normally'):
+        capture.stop()
 
     assert process.terminate_called is True
     assert process.kill_called is True
@@ -109,3 +112,29 @@ def test_stop_is_a_noop_when_no_process_is_running() -> None:
     capture.stop()
 
     assert process.terminate_called is False
+
+
+def test_start_uses_explicit_interface(tmp_path) -> None:
+    runner = _FakeRunner(_FakeProcess())
+    capture = TcpdumpCapture(runner=runner, interface='mirror0', start_check_delay_seconds=0)
+    output = tmp_path / 'out.pcap'
+    capture.start(output)
+    assert runner.popen_args == ['tcpdump', '-i', 'mirror0', '-w', str(output)]
+
+
+def test_parse_capture_statistics() -> None:
+    assert parse_capture_statistics(
+        '12 packets captured\n15 packets received by filter\n3 packets dropped by kernel'
+    ) == {
+        'captured': 12,
+        'received_by_filter': 15,
+        'dropped_by_kernel': 3,
+    }
+    assert parse_capture_statistics('')['dropped_by_kernel'] is None
+
+
+def test_stop_rejects_premature_exit() -> None:
+    process = _FakeProcess(exited=True, returncode=0)
+    capture = TcpdumpCapture(runner=_FakeRunner(process), process=process)
+    with pytest.raises(CaptureError, match='did not complete normally'):
+        capture.stop()

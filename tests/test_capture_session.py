@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from capex.attacks import hulk
 from capex.models import CaptureConfig, CommandAttackConfig, DeviceConfig, HulkAttackConfig
 from capex.services.capture_session import CaptureSession
@@ -13,7 +15,9 @@ class _FakeTcpdumpProcess:
     def poll(self):
         return self.returncode
 
-    def communicate(self):
+    def communicate(self, timeout=None):
+        if timeout is not None:
+            self.wait(timeout)
         return '', ''
 
     def terminate(self) -> None:
@@ -112,6 +116,7 @@ def test_run_starts_and_stops_tcpdump_capture(tmp_path, monkeypatch) -> None:
 
     device = DeviceConfig(name='dev1', ip='192.168.1.1')
     config = CaptureConfig(
+        interface='mirror0',
         duration_seconds=4,
         safe_period_seconds=1,
         output_dir=tmp_path,
@@ -125,7 +130,7 @@ def test_run_starts_and_stops_tcpdump_capture(tmp_path, monkeypatch) -> None:
     session.run(device=device, attacks=[attack])
 
     assert len(runner.popen_calls) == 1
-    assert runner.popen_calls[0][0] == 'tcpdump'
+    assert runner.popen_calls[0][:3] == ['tcpdump', '-i', 'mirror0']
     (pcap_arg,) = [arg for arg in runner.popen_calls[0] if arg.endswith('_flow.pcap')]
     assert pcap_arg.startswith(str(tmp_path / 'dev1_'))
 
@@ -159,3 +164,30 @@ def test_run_attacks_appends_executor_detail_to_session_log_line(tmp_path, monke
     (line,) = log_path.read_text(encoding='utf-8').splitlines()
     assert line.startswith('Attack: HULK, ')
     assert 'requests=' in line
+
+
+def test_passive_capture_collects_one_session_without_commands(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr('capex.services.capture_session.time.sleep', lambda _seconds: None)
+    config = CaptureConfig(
+        interface='mirror0',
+        capture_only=True,
+        duration_seconds=60,
+        output_dir=tmp_path,
+        log_dir=tmp_path,
+    )
+    runner = _RecordingRunner()
+    CaptureSession(runner=runner, config=config).run_passive()
+    assert runner.calls == []
+    assert len(runner.popen_calls) == 1
+    assert runner.popen_calls[0][:3] == ['tcpdump', '-i', 'mirror0']
+    assert runner.processes[0].terminated
+    (metadata_path,) = tmp_path.glob('*_metadata.json')
+    metadata = json.loads(metadata_path.read_text())
+    assert metadata['mode'] == 'passive'
+    assert metadata['status'] == 'complete'
+    assert metadata['config']['interface'] == 'mirror0'
+    assert metadata['config']['duration_seconds'] == 60
+    assert metadata['started_at_utc'].endswith('+00:00')
+    assert metadata['ended_at_utc'].endswith('+00:00')
+    assert metadata['capture_statistics']['dropped_by_kernel'] is None
+    assert metadata['pcap_sha256'] is None

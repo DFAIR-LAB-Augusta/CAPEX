@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 import logging
+import platform
 import time
 
+from datetime import UTC, datetime
+from importlib.metadata import PackageNotFoundError, distribution
 from typing import TYPE_CHECKING
 
 from capex.attacks.registry import AttackRegistry
@@ -49,6 +54,7 @@ class CaptureSession:
         capture = TcpdumpCapture(
             runner=self._runner,
             binary=self._config.tcpdump_binary,
+            interface=self._config.interface,
         )
 
         capture.start(pcap_path)
@@ -66,7 +72,59 @@ class CaptureSession:
             if remaining > 0:
                 time.sleep(remaining)
         finally:
-            capture.stop()
+            try:
+                capture.stop()
+            finally:
+                if capture.statistics is not None:
+                    stats_path = self._config.log_dir / f'{session_id}_capture_stats.json'
+                    with stats_path.open('x', encoding='utf-8') as handle:
+                        json.dump(capture.statistics, handle, indent=2)
+                        handle.write('\n')
+
+    def run_passive(self) -> None:
+        """Collect one interface-wide capture without loading or executing attacks."""
+        if not self._config.capture_only or self._config.interface is None:
+            raise ValueError('Passive capture requires capture-only mode and an explicit interface.')
+        session_id = new_session_id()
+        pcap_path = self._config.output_dir / f'baseline_{session_id}_flow.pcap'
+        capture = TcpdumpCapture(
+            runner=self._runner,
+            binary=self._config.tcpdump_binary,
+            interface=self._config.interface,
+        )
+        started_at = datetime.now(UTC)
+        status = 'failed'
+        try:
+            capture.start(pcap_path)
+            try:
+                time.sleep(self._config.duration_seconds)
+            finally:
+                capture.stop()
+            status = 'complete'
+        finally:
+            ended_at = datetime.now(UTC)
+            if capture.statistics is not None:
+                stats_path = self._config.log_dir / f'{session_id}_capture_stats.json'
+                with stats_path.open('x', encoding='utf-8') as handle:
+                    json.dump(capture.statistics, handle, indent=2)
+                    handle.write('\n')
+            metadata = {
+                'session_id': session_id,
+                'mode': 'passive',
+                'status': status,
+                'started_at_utc': started_at.isoformat(),
+                'ended_at_utc': ended_at.isoformat(),
+                'host': platform.node(),
+                'config': self._config.model_dump(mode='json'),
+                'software': {name: _package_provenance(name) for name in ('capex', 'cicflowmeter')},
+                'pcap': str(pcap_path),
+                'pcap_sha256': _file_sha256(pcap_path),
+                'capture_statistics': capture.statistics,
+            }
+            metadata_path = self._config.log_dir / f'{session_id}_metadata.json'
+            with metadata_path.open('x', encoding='utf-8') as handle:
+                json.dump(metadata, handle, indent=2)
+                handle.write('\n')
 
     def _run_attacks(
         self,
@@ -134,3 +192,19 @@ class CaptureSession:
                     line += f', {detail}'
                 handle.write(line + '\n')
                 handle.flush()
+
+
+def _package_provenance(name: str) -> dict:
+    try:
+        package = distribution(name)
+    except PackageNotFoundError:
+        return {'version': None, 'direct_url': None}
+    direct_url = package.read_text('direct_url.json')
+    return {'version': package.version, 'direct_url': json.loads(direct_url) if direct_url else None}
+
+
+def _file_sha256(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    with path.open('rb') as handle:
+        return hashlib.file_digest(handle, 'sha256').hexdigest()
