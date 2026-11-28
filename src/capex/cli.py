@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
         help='Path to attacks YAML file',
     )
     parser.add_argument('--interface', help='Explicit tcpdump capture interface')
+    parser.add_argument('--capture-only', action='store_true', help='Collect passive traffic without executing attacks')
     parser.add_argument(
         '--duration-seconds',
         type=int,
@@ -80,13 +81,14 @@ def main() -> int:
 
     configure_logging(verbose=args.verbose)
 
-    validate_config_paths(
-        devices_path=args.devices,
-        attacks_path=args.attacks,
-    )
+    if not args.capture_only:
+        validate_config_paths(devices_path=args.devices, attacks_path=args.attacks)
+    elif args.device:
+        parser.error('--device cannot be used with --capture-only')
 
     config = CaptureConfig(
         interface=args.interface,
+        capture_only=args.capture_only,
         duration_seconds=args.duration_seconds,
         safe_period_seconds=args.safe_period_seconds,
         output_dir=args.output_dir,
@@ -94,6 +96,14 @@ def main() -> int:
     )
 
     validate_capture_config(config)
+
+    if config.capture_only:
+        if args.dry_run:
+            print(f'capture_only=true interface={config.interface} duration_seconds={config.duration_seconds}')
+            return 0
+        ensure_capture_directories(config)
+        CaptureSession(runner=CommandRunner(), config=config).run_passive()
+        return 0
 
     devices = load_devices(args.devices).devices
     attacks = load_attacks(args.attacks).attacks
