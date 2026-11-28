@@ -109,3 +109,11 @@ def test_stop_is_a_noop_when_no_process_is_running() -> None:
     capture.stop()
 
     assert process.terminate_called is False
+
+
+def test_start_uses_explicit_interface(tmp_path) -> None:
+    runner = _FakeRunner(_FakeProcess())
+    capture = TcpdumpCapture(runner=runner, interface='mirror0', start_check_delay_seconds=0)
+    output = tmp_path / 'out.pcap'
+    capture.start(output)
+    assert runner.popen_args == ['tcpdump', '-i', 'mirror0', '-w', str(output)]
