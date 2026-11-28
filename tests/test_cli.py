@@ -56,3 +56,9 @@ def test_parser_accepts_custom_values() -> None:
 
 def test_parser_accepts_capture_interface() -> None:
     assert build_parser().parse_args(['--interface', 'mirror0']).interface == 'mirror0'
+
+
+def test_parser_accepts_capture_only() -> None:
+    args = build_parser().parse_args(['--capture-only', '--interface', 'mirror0', '--duration-seconds', '60'])
+    assert args.capture_only is True
+    assert args.interface == 'mirror0'
