@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import logging
 import time
 
@@ -67,7 +68,14 @@ class CaptureSession:
             if remaining > 0:
                 time.sleep(remaining)
         finally:
-            capture.stop()
+            try:
+                capture.stop()
+            finally:
+                if capture.statistics is not None:
+                    stats_path = self._config.log_dir / f'{session_id}_capture_stats.json'
+                    with stats_path.open('x', encoding='utf-8') as handle:
+                        json.dump(capture.statistics, handle, indent=2)
+                        handle.write('\n')
 
     def run_passive(self) -> None:
         """Collect one interface-wide capture without loading or executing attacks."""
@@ -84,7 +92,14 @@ class CaptureSession:
         try:
             time.sleep(self._config.duration_seconds)
         finally:
-            capture.stop()
+            try:
+                capture.stop()
+            finally:
+                if capture.statistics is not None:
+                    stats_path = self._config.log_dir / f'{session_id}_capture_stats.json'
+                    with stats_path.open('x', encoding='utf-8') as handle:
+                        json.dump(capture.statistics, handle, indent=2)
+                        handle.write('\n')
 
     def _run_attacks(
         self,
