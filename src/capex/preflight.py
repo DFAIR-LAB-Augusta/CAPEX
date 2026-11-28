@@ -3,6 +3,7 @@ from __future__ import annotations
 import shutil
 import socket
 import subprocess
+import tempfile
 
 from typing import TYPE_CHECKING
 
@@ -27,8 +28,6 @@ def validate_passive_preflight(config: CaptureConfig, min_free_bytes: int) -> No
         if shutil.disk_usage(path).free < min_free_bytes:
             raise ValidationError(f'Insufficient free space in {path}')
         try:
-            import tempfile
-
             with tempfile.TemporaryFile(dir=path):
                 pass
         except OSError as exc:
