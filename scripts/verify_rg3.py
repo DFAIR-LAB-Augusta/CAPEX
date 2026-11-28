@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import json
 import subprocess
@@ -28,9 +29,41 @@ def verify_capture(session: Path) -> Path:
     return pcap
 
 
+def packet_accounting(pcap: Path, csv_path: Path) -> dict[str, dict[str, int]]:
+    """Compare decoded IPv4 TCP/UDP packets to the extracted flow totals."""
+    expected = {}
+    observed = {'6': 0, '17': 0}
+    for protocol, transport in (('6', 'tcp'), ('17', 'udp')):
+        result = subprocess.run(
+            [
+                'tshark',
+                '-n',
+                '-r',
+                str(pcap),
+                '-Y',
+                f'ip.proto == {protocol} && {transport} && !icmp && !icmpv6',
+                '-T',
+                'fields',
+                '-e',
+                'frame.number',
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        expected[protocol] = len(result.stdout.splitlines())
+    with csv_path.open(newline='', encoding='utf-8') as handle:
+        for row in csv.DictReader(handle):
+            protocol = str(int(row['protocol']))
+            observed[protocol] += int(row['tot_fwd_pkts']) + int(row['tot_bwd_pkts'])
+    if expected != observed:
+        raise ValueError(f'Packet conservation mismatch: tshark={expected}, flows={observed}')
+    return {'tshark': expected, 'flows': observed}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument('command', choices=['extract', 'verify'])
+    parser.add_argument('command', choices=['extract', 'verify', 'account'])
     parser.add_argument('session', type=Path)
     args = parser.parse_args()
     pcap = verify_capture(args.session)
@@ -50,6 +83,10 @@ def main() -> int:
         expected = json.loads(manifest.read_text(encoding='utf-8'))
         if expected != {'pcap': digest(pcap), 'csv': digest(csv_path)}:
             raise ValueError('Extraction checksum mismatch.')
+    if args.command == 'account':
+        if not manifest.is_file():
+            raise ValueError('Complete extraction before packet accounting.')
+        print(json.dumps(packet_accounting(pcap, csv_path), sort_keys=True))
     print(f'PASS: {args.command} {pcap}')
     return 0
 
