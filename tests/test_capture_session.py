@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from capex.attacks import hulk
 from capex.models import CaptureConfig, CommandAttackConfig, DeviceConfig, HulkAttackConfig
 from capex.services.capture_session import CaptureSession
@@ -179,3 +181,13 @@ def test_passive_capture_collects_one_session_without_commands(tmp_path, monkeyp
     assert len(runner.popen_calls) == 1
     assert runner.popen_calls[0][:3] == ['tcpdump', '-i', 'mirror0']
     assert runner.processes[0].terminated
+    (metadata_path,) = tmp_path.glob('*_metadata.json')
+    metadata = json.loads(metadata_path.read_text())
+    assert metadata['mode'] == 'passive'
+    assert metadata['status'] == 'complete'
+    assert metadata['config']['interface'] == 'mirror0'
+    assert metadata['config']['duration_seconds'] == 60
+    assert metadata['started_at_utc'].endswith('+00:00')
+    assert metadata['ended_at_utc'].endswith('+00:00')
+    assert metadata['capture_statistics']['dropped_by_kernel'] is None
+    assert metadata['pcap_sha256'] is None
