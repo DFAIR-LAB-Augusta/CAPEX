@@ -34,10 +34,7 @@ wrpcap(sys.argv[1], packets)
     with result.open() as stream:
         rows = list(csv.DictReader(stream))
     assert len(rows) == 2
-    counts = {
-        int(row['protocol']): int(row['tot_fwd_pkts']) + int(row['tot_bwd_pkts'])
-        for row in rows
-    }
+    counts = {int(row['protocol']): int(row['tot_fwd_pkts']) + int(row['tot_bwd_pkts']) for row in rows}
     assert counts == {6: 2, 17: 1}
     subprocess.run(['bash', str(root / 'scripts/run_flows.sh')], env=env, cwd=root, check=True)
     assert result.read_bytes() == first
