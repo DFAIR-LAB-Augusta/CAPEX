@@ -160,3 +160,20 @@ def test_run_attacks_appends_executor_detail_to_session_log_line(tmp_path, monke
     (line,) = log_path.read_text(encoding='utf-8').splitlines()
     assert line.startswith('Attack: HULK, ')
     assert 'requests=' in line
+
+
+def test_passive_capture_collects_one_session_without_commands(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr('capex.services.capture_session.time.sleep', lambda _seconds: None)
+    config = CaptureConfig(
+        interface='mirror0',
+        capture_only=True,
+        duration_seconds=60,
+        output_dir=tmp_path,
+        log_dir=tmp_path,
+    )
+    runner = _RecordingRunner()
+    CaptureSession(runner=runner, config=config).run_passive()
+    assert runner.calls == []
+    assert len(runner.popen_calls) == 1
+    assert runner.popen_calls[0][:3] == ['tcpdump', '-i', 'mirror0']
+    assert runner.processes[0].terminated

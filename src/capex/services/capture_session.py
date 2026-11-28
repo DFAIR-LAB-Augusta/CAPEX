@@ -69,6 +69,23 @@ class CaptureSession:
         finally:
             capture.stop()
 
+    def run_passive(self) -> None:
+        """Collect one interface-wide capture without loading or executing attacks."""
+        if not self._config.capture_only or self._config.interface is None:
+            raise ValueError('Passive capture requires capture-only mode and an explicit interface.')
+        session_id = new_session_id()
+        pcap_path = self._config.output_dir / f'baseline_{session_id}_flow.pcap'
+        capture = TcpdumpCapture(
+            runner=self._runner,
+            binary=self._config.tcpdump_binary,
+            interface=self._config.interface,
+        )
+        capture.start(pcap_path)
+        try:
+            time.sleep(self._config.duration_seconds)
+        finally:
+            capture.stop()
+
     def _run_attacks(
         self,
         *,
