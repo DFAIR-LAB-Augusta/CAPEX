@@ -13,7 +13,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'verify_rg3.py'
 @pytest.mark.parametrize('udp_count', [1, 2])
 def test_packet_accounting(tmp_path, monkeypatch, udp_count) -> None:
     spec = importlib.util.spec_from_file_location('verify_rg3', SCRIPT)
-    assert spec is not None and spec.loader is not None
+    assert spec is not None
+    assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     csv_path = tmp_path / 'flows.csv'
