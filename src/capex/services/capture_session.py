@@ -9,7 +9,6 @@ import time
 
 from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError, distribution
-
 from typing import TYPE_CHECKING
 
 from capex.attacks.registry import AttackRegistry
