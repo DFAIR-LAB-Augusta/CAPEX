@@ -9,7 +9,7 @@ min_free="${RG3_MIN_FREE_MIB:-10240}"
 
 usage() {
     printf '%s\n' 'Usage: rg3-capture.sh status|preflight|smoke|pilot|short|baseline|extended [--dry-run]'
-    printf '%s\n' 'Usage: rg3-capture.sh extract|verify SESSION_DIRECTORY'
+    printf '%s\n' 'Usage: rg3-capture.sh extract|verify|account SESSION_DIRECTORY'
     printf '%s\n' 'Set CAPTURE_IFACE to the dedicated mirror interface before running a capture.'
 }
 command="${1:-}"
@@ -19,7 +19,7 @@ if [[ "$command" == status ]]; then
     ip -br link
     exit 0
 fi
-if [[ "$command" == extract || "$command" == verify ]]; then
+if [[ "$command" == extract || "$command" == verify || "$command" == account ]]; then
     [[ $# == 2 ]] || { usage; exit 2; }
     session="$(realpath -e -- "$2")"
     sessions="$(realpath -e -- "$root/sessions")"
