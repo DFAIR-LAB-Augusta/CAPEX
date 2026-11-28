@@ -58,7 +58,7 @@ dev = [
     { name = "twine", specifier = ">=7.0.0,<8" },
 ]
 scripting = [
-    { name = "cicflowmeter", git = "https://github.com/sethbarrett50/cicflowmeter" },
+    { name = "cicflowmeter", git = "https://github.com/sethbarrett50/cicflowmeter?rev=b27550532f45af3816530012d1ed4019487479d6" },
     { name = "deptry", specifier = ">=0.25.1,<1" },
     { name = "pandas", specifier = "==3.0.3" },
     { name = "pytest", specifier = ">=9.1.1,<10" },
@@ -138,8 +138,8 @@ wheels = [
 
 [[package]]
 name = "cicflowmeter"
-version = "0.4.4"
-source = { git = "https://github.com/sethbarrett50/cicflowmeter#d11cef70f84c42f7b30556267a6e04fb26c08e20" }
+version = "0.4.5"
+source = { git = "https://github.com/sethbarrett50/cicflowmeter?rev=b27550532f45af3816530012d1ed4019487479d6#b27550532f45af3816530012d1ed4019487479d6" }
 dependencies = [
     { name = "numpy" },
     { name = "pydantic" },

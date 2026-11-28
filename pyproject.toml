@@ -35,7 +35,7 @@ scripting = [
 ]
 
 [tool.uv.sources]
-cicflowmeter = { git = "https://github.com/sethbarrett50/cicflowmeter" }
+cicflowmeter = { git = "https://github.com/sethbarrett50/cicflowmeter", rev = "b27550532f45af3816530012d1ed4019487479d6" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/capex"]
