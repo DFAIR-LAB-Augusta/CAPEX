@@ -23,7 +23,7 @@ def running(root: Path, interface: str, proc: Path = Path('/proc')) -> bool:
             output = Path(args[args.index('-w') + 1]).resolve()
             if output.is_relative_to(root / 'sessions') and output.parent.name == 'raw':
                 return True
-        except (OSError, ValueError, IndexError, UnicodeError):
+        except OSError, ValueError, IndexError:
             continue
     return False
 
