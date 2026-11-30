@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import platform
+import shutil
 import time
 
 from datetime import UTC, datetime
@@ -81,7 +82,7 @@ class CaptureSession:
                         json.dump(capture.statistics, handle, indent=2)
                         handle.write('\n')
 
-    def run_passive(self) -> None:
+    def run_passive(self, *, min_free_bytes: int = 0) -> None:
         """Collect one interface-wide capture without loading or executing attacks."""
         if not self._config.capture_only or self._config.interface is None:
             raise ValueError('Passive capture requires capture-only mode and an explicit interface.')
@@ -97,7 +98,20 @@ class CaptureSession:
         try:
             capture.start(pcap_path)
             try:
-                time.sleep(self._config.duration_seconds)
+                remaining = self._config.duration_seconds
+                while remaining > 0:
+                    if capture.process is None or capture.process.poll() is not None:
+                        raise RuntimeError('Passive capture process exited unexpectedly.')
+                    for path in (self._config.output_dir, self._config.log_dir):
+                        if shutil.disk_usage(path).free < min_free_bytes:
+                            raise RuntimeError(f'Capture storage reserve breached: {path}')
+                    interval = min(remaining, 5)
+                    before = time.monotonic()
+                    time.sleep(interval)
+                    remaining -= max(interval, time.monotonic() - before)
+                for path in (self._config.output_dir, self._config.log_dir):
+                    if shutil.disk_usage(path).free < min_free_bytes:
+                        raise RuntimeError(f'Capture storage reserve breached: {path}')
             finally:
                 capture.stop()
             status = 'complete'
