@@ -26,6 +26,15 @@ def verify_capture(session: Path) -> Path:
     stats = metadata['capture_statistics'] or {}
     if stats.get('dropped_by_kernel') != 0 or not stats.get('captured'):
         raise ValueError('Capture has drops, unknown counters, or no captured packets.')
+    result = subprocess.run(
+        ['capinfos', '-T', '-c', '-M', str(pcap)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    rows = list(csv.reader(result.stdout.splitlines(), delimiter='\t'))
+    if len(rows) != 2 or int(rows[1][-1]) != stats['captured']:
+        raise ValueError('PCAP packet count does not match capture statistics.')
     return pcap
 
 
