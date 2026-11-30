@@ -4,9 +4,12 @@ import argparse
 import csv
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from pathlib import Path
 
@@ -76,6 +79,30 @@ def packet_accounting(pcap: Path, csv_path: Path) -> dict[str, dict[str, int]]:
     return {'tshark': expected, 'flows': observed}
 
 
+def guarded_extract(pcap: Path, csv_path: Path, reserve: int) -> None:
+    if shutil.disk_usage(csv_path.parent).free < reserve:
+        raise RuntimeError('Extraction storage reserve breached.')
+    args = [sys.executable, '-m', 'cicflowmeter.sniffer', '-f', str(pcap), '-c', str(csv_path)]
+    with subprocess.Popen(args) as process:
+        try:
+            while process.poll() is None:
+                if shutil.disk_usage(csv_path.parent).free < reserve:
+                    raise RuntimeError('Extraction storage reserve breached.')
+                time.sleep(1)
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, args)
+            if shutil.disk_usage(csv_path.parent).free < reserve:
+                raise RuntimeError('Extraction storage reserve breached.')
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('command', choices=['extract', 'verify', 'account'])
@@ -86,14 +113,18 @@ def main() -> int:
     csv_path = flows / f'{pcap.stem}.csv'
     manifest = flows / 'sha256.json'
     if args.command == 'extract':
-        flows.mkdir(exist_ok=False)
-        subprocess.run(
-            [sys.executable, '-m', 'cicflowmeter.sniffer', '-f', str(pcap), '-c', str(csv_path)],
-            check=True,
-        )
-        with manifest.open('x', encoding='utf-8') as handle:
-            json.dump({'pcap': digest(pcap), 'csv': digest(csv_path)}, handle, indent=2)
+        reserve = int(os.environ.get('RG3_MIN_FREE_MIB', '10240')) * 1024 * 1024
+        if reserve <= 0:
+            raise ValueError('Storage reserve must be positive.')
+        if flows.exists():
+            raise ValueError('Existing extraction must be reviewed; refusing overwrite.')
+        staging = Path(tempfile.mkdtemp(prefix='flows-incomplete-', dir=args.session))
+        staged_csv = staging / csv_path.name
+        guarded_extract(pcap, staged_csv, reserve)
+        with (staging / manifest.name).open('x', encoding='utf-8') as handle:
+            json.dump({'pcap': digest(pcap), 'csv': digest(staged_csv)}, handle, indent=2)
             handle.write('\n')
+        staging.rename(flows)
     elif manifest.exists():
         expected = json.loads(manifest.read_text(encoding='utf-8'))
         if expected != {'pcap': digest(pcap), 'csv': digest(csv_path)}:
