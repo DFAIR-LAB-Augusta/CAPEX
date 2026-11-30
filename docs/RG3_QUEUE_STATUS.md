@@ -1,0 +1,3 @@
+# Queue inspection
+
+Run `python scripts/rg3_queue_status.py "$HOME/research/RG3"` as the capture operator to list queue states and completed session counts. The root-wide lock only indicates that some chain is active; an unfinished historical queue may therefore be marked possibly_running. This is not proof that the particular queue is active. Inspect systemd status and the private per-stage logs to confirm. Failed or interrupted queues must not be automatically resumed or counted as completed. Preserve existing evidence and start a new queue with explicitly reviewed remaining profiles. Do not expose queue logs publicly.
