@@ -4,8 +4,7 @@ After=network-online.target
 
 [Service]
 Type=simple
-EnvironmentFile=%h/.config/rg3/capture.env
-ExecStart=%h/.local/bin/uv run --no-project --python 3.14 python %h/code/CAPEX/scripts/rg3_observer.py %h/research/RG3 ${CAPTURE_IFACE} --bind ${RG3_OBSERVER_BIND} --port 9836
+ExecStart=/bin/bash -c 'source "$HOME/.config/rg3/capture.env"; exec "$HOME/.local/bin/uv" run --no-project --python 3.14 python "$HOME/code/CAPEX/scripts/rg3_observer.py" "$HOME/research/RG3" "${CAPTURE_IFACE:?}" --bind "${RG3_OBSERVER_BIND:?}" --port 9836'
 Restart=on-failure
 RestartSec=5
 UMask=0077
