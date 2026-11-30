@@ -9,7 +9,7 @@ min_free="${RG3_MIN_FREE_MIB:-10240}"
 
 usage() {
     printf '%s\n' 'Usage: rg3-capture.sh status|preflight|smoke|pilot|short|baseline|extended [--dry-run]'
-    printf '%s\n' 'Usage: rg3-capture.sh extract|verify|account SESSION_DIRECTORY'
+    printf '%s\n' 'Usage: rg3-capture.sh extract|verify|account|quality SESSION_DIRECTORY'
     printf '%s\n' 'Set CAPTURE_IFACE to the dedicated mirror interface before running a capture.'
 }
 command="${1:-}"
@@ -19,7 +19,7 @@ if [[ "$command" == status ]]; then
     ip -br link
     exit 0
 fi
-if [[ "$command" == extract || "$command" == verify || "$command" == account ]]; then
+if [[ "$command" == extract || "$command" == verify || "$command" == account || "$command" == quality ]]; then
     [[ $# == 2 ]] || { usage; exit 2; }
     session="$(realpath -e -- "$2")"
     sessions="$(realpath -e -- "$root/sessions")"
@@ -27,6 +27,9 @@ if [[ "$command" == extract || "$command" == verify || "$command" == account ]];
     exec 9>"$root/.capture.lock"
     flock -n 9 || { echo 'A capture or verification is already running.' >&2; exit 1; }
     cd "$repo"
+    if [[ "$command" == quality ]]; then
+        exec uv run --locked --group scripting python scripts/rg3_quality_report.py "$session"
+    fi
     exec uv run --locked --group scripting python scripts/verify_rg3.py "$command" "$session"
 fi
 case "$command" in

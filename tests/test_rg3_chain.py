@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 
-@pytest.mark.parametrize('failure', ['', 'extract'])
+@pytest.mark.parametrize('failure', ['', 'extract', 'quality'])
 def test_chain_stops_on_failure(tmp_path: Path, failure: str) -> None:
     repo = tmp_path / 'repo'
     scripts = repo / 'scripts'
@@ -25,6 +25,7 @@ def test_chain_stops_on_failure(tmp_path: Path, failure: str) -> None:
         'case "$1" in smoke|pilot)\n'
         '  session=$(mktemp -d "$RG3_ROOT/session-XXXXXXXX")\n'
         '  echo "Session: $session";;\n'
+        'quality) echo "{}";;\n'
         'esac\n',
         encoding='utf-8',
     )
@@ -59,7 +60,12 @@ def test_chain_stops_on_failure(tmp_path: Path, failure: str) -> None:
     events = (queue / 'events.tsv').read_text()
     if failure:
         assert result.returncode == 9
-        assert calls == ['preflight', 'preflight', 'smoke', 'verify', 'extract']
+        expected = ['preflight', 'preflight', 'smoke', 'verify', 'extract']
+        if failure == 'quality':
+            expected.extend(['verify', 'account', 'quality'])
+            assert (queue / '0001-smoke' / 'quality.json.incomplete').exists()
+            assert not (queue / '0001-smoke' / 'quality.json').exists()
+        assert calls == expected
         assert 'failed:9' in events
         assert not (queue / '0002-pilot').exists()
     else:
@@ -72,11 +78,15 @@ def test_chain_stops_on_failure(tmp_path: Path, failure: str) -> None:
             'extract',
             'verify',
             'account',
+            'quality',
             'preflight',
             'pilot',
             'verify',
             'extract',
             'verify',
             'account',
+            'quality',
         ]
         assert '\tqueue\tcomplete' in events
+        assert (queue / '0001-smoke' / 'quality.json').read_text().strip() == '{}'
+        assert (queue / '0002-pilot' / 'quality.json').read_text().strip() == '{}'

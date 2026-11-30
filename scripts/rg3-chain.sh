@@ -65,6 +65,11 @@ for profile in "$@"; do
         bash "$launcher" "$action" "$session" >"$step/$stage.log" 2>&1
         record passed
     done
+    stage=quality
+    record started
+    bash "$launcher" quality "$session" >"$step/quality.json.incomplete" 2>"$step/quality.stderr.log"
+    mv -- "$step/quality.json.incomplete" "$step/quality.json"
+    record passed
     stage=session
     record complete
     printf 'Completed: %s\n' "$session"
