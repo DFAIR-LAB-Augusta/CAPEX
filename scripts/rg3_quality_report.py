@@ -31,9 +31,10 @@ def timestamp_report(pcap: Path) -> dict:
                     largest = max(largest, previous - current)
                 previous = current
                 count += 1
-        finally:
-            if process.poll() is None and count == 0:
+        except BaseException:
+            if process.poll() is None:
                 process.terminate()
+            raise
         if process.wait() != 0:
             raise RuntimeError('Timestamp decoding failed.')
     if not count:
