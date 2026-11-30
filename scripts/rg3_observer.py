@@ -23,7 +23,7 @@ def serve(root: Path, interface: str, bind: str, port: int) -> None:
                 try:
                     payload = metrics(root, interface).encode()
                     status = 200
-                except (OSError, ValueError):
+                except OSError, ValueError:
                     payload = b'Observer unavailable\n'
                     status = 503
             else:
