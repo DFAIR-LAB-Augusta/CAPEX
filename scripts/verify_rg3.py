@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import subprocess
+import tempfile
 import sys
 
 from pathlib import Path
@@ -43,28 +44,33 @@ def packet_accounting(pcap: Path, csv_path: Path) -> dict[str, dict[str, int]]:
     expected = {}
     observed = {'6': 0, '17': 0}
     for protocol, transport in (('6', 'tcp'), ('17', 'udp')):
-        result = subprocess.run(
-            [
-                'tshark',
-                '-n',
-                '-r',
-                str(pcap),
-                '-Y',
-                f'ip.proto == {protocol} && {transport} && !icmp && !icmpv6',
-                '-T',
-                'fields',
-                '-e',
-                'frame.number',
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        expected[protocol] = len(result.stdout.splitlines())
+        with tempfile.TemporaryFile(mode='w+t', encoding='utf-8') as output:
+            subprocess.run(
+                [
+                    'tshark',
+                    '-n',
+                    '-r',
+                    str(pcap),
+                    '-Y',
+                    f'ip.proto == {protocol} && {transport} && !icmp && !icmpv6',
+                    '-T',
+                    'fields',
+                    '-e',
+                    'frame.number',
+                ],
+                stdout=output,
+                check=True,
+            )
+            output.seek(0)
+            expected[protocol] = sum(1 for _ in output)
     with csv_path.open(newline='', encoding='utf-8') as handle:
         for row in csv.DictReader(handle):
             protocol = str(int(row['protocol']))
-            observed[protocol] += int(row['tot_fwd_pkts']) + int(row['tot_bwd_pkts'])
+            forward = int(row['tot_fwd_pkts'])
+            backward = int(row['tot_bwd_pkts'])
+            if forward < 0 or backward < 0:
+                raise ValueError('Negative flow packet count.')
+            observed[protocol] += forward + backward
     if expected != observed:
         raise ValueError(f'Packet conservation mismatch: tshark={expected}, flows={observed}')
     return {'tshark': expected, 'flows': observed}
