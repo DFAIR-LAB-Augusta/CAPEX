@@ -8,10 +8,11 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from rg3_health import running
 from rg3_queue_status import summarize
 
 
-def metrics(root: Path) -> str:
+def metrics(root: Path, interface: str) -> str:
     queues = [summarize(root, queue) for queue in sorted(root.glob('queue-*')) if queue.is_dir()]
     states = Counter(queue['state'] for queue in queues)
     lines = ['# TYPE rg3_queues gauge']
@@ -26,13 +27,14 @@ def metrics(root: Path) -> str:
         ],
     )
     lines.extend(['# TYPE rg3_observer_timestamp_seconds gauge', f'rg3_observer_timestamp_seconds {time.time()}'])
+    lines.extend(['# TYPE rg3_capture_running gauge', f'rg3_capture_running {int(running(root, interface))}'])
     fs = os.statvfs(root)
     lines.extend(['# TYPE rg3_storage_free_bytes gauge', f'rg3_storage_free_bytes {fs.f_bavail * fs.f_frsize}'])
     return '\n'.join(lines) + '\n'
 
 
-def publish(root: Path, destination: Path) -> None:
-    content = metrics(root)
+def publish(root: Path, destination: Path, interface: str) -> None:
+    content = metrics(root, interface)
     with tempfile.NamedTemporaryFile(
         mode='w',
         encoding='utf-8',
@@ -56,8 +58,9 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('root', type=Path)
     parser.add_argument('destination', type=Path)
+    parser.add_argument('interface')
     args = parser.parse_args()
-    publish(args.root, args.destination)
+    publish(args.root, args.destination, args.interface)
     return 0
 
 
