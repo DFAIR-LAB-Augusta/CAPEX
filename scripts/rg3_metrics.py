@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import os
 import tempfile
+import time
 
 from collections import Counter
 from pathlib import Path
@@ -24,6 +25,7 @@ def metrics(root: Path) -> str:
             f'rg3_sessions_completed {sum(queue["completed"] for queue in queues)}',
         ],
     )
+    lines.extend(['# TYPE rg3_observer_timestamp_seconds gauge', f'rg3_observer_timestamp_seconds {time.time()}'])
     fs = os.statvfs(root)
     lines.extend(['# TYPE rg3_storage_free_bytes gauge', f'rg3_storage_free_bytes {fs.f_bavail * fs.f_frsize}'])
     return '\n'.join(lines) + '\n'
@@ -32,7 +34,11 @@ def metrics(root: Path) -> str:
 def publish(root: Path, destination: Path) -> None:
     content = metrics(root)
     with tempfile.NamedTemporaryFile(
-        mode='w', encoding='utf-8', dir=destination.parent, prefix='.rg3-', delete=False,
+        mode='w',
+        encoding='utf-8',
+        dir=destination.parent,
+        prefix='.rg3-',
+        delete=False,
     ) as handle:
         temporary = Path(handle.name)
         try:
