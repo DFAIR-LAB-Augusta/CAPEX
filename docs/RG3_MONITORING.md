@@ -1,0 +1,7 @@
+# RG3 monitoring
+
+Run the observer as the authorized capture operator, independently of the capture service: `python scripts/rg3_observer.py ROOT INTERFACE`. Default bind is localhost:9836. The observer exposes aggregate metrics at `/metrics` and HTTP 200/503 at `/health` depending on matching live tcpdump process state. Neither endpoint returns packet data, target addresses or session paths. The process check is not proof of packet delivery or capture quality. A stopped observer or unreachable host must not be interpreted as an active capture.
+
+For remote scraping, use a specifically approved management address and restrict access to the monitoring host. Do not bind the capture NIC or broadly permit inter-VLAN traffic. Configure Prometheus to scrape `/metrics`; configure Kuma HTTP monitoring against `/health` with only HTTP 200 accepted. DOWN while intentionally idle is expected. Enable notifications only if desired during the approved collection window. Collect observer JSON heartbeats via Alloy journald into Loki with a dedicated service label. Do not forward raw capture logs or packet contents. Dashboard queries must distinguish missing or stale observations from running state.
+
+Acceptance: confirm idle gives 503 and gauge zero, a live passive smoke capture gives 200 and gauge one, extraction and completion return to zero, and observer shutdown causes scrape and Kuma failure. Confirm Loki receives heartbeats and Grafana updates. These are host-side deployment checks, not yet performed.

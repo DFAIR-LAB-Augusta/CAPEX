@@ -1,0 +1,3 @@
+# Passive plan validation
+
+Create a private JSON file containing `profiles` (a list of existing passive profiles), `capture_bytes_per_second` (a conservative measured rate from live full-snaplen pilot evidence), `storage_multiplier` (allowance for derived files and variability, at least 1), and `reserve_mib` (positive integer). Run `python scripts/rg3_plan.py PLAN ROOT` to validate and estimate required free storage. A passing estimate is not a guarantee; rates may change and processing may require additional temporary space. The plan validator does not start capture. Review the plan before passing its passive profiles to the chain runner. This is not an approved experimental class schedule.

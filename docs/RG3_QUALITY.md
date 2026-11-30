@@ -1,0 +1,3 @@
+# RG3 quality gates
+
+Preserve original PCAP timestamps and bytes. Verification compares the captured packet counter with the decoded PCAP packet count, checks SHA256, and rejects unknown or nonzero kernel drops. These checks do not prove upstream mirror completeness. Compare before/after interface counters and investigate increases during capture, including CRC, missed packets, and receive drops. Record timestamp reversals rather than silently sorting raw evidence. For benign drift, preserve the observation period, device inventory revision, and operator notes. Do not infer labels solely from time or endpoint identity.
