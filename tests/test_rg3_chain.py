@@ -64,6 +64,19 @@ def test_chain_stops_on_failure(tmp_path: Path, failure: str) -> None:
         assert not (queue / '0002-pilot').exists()
     else:
         assert result.returncode == 0
-        assert calls == ['preflight', *(['preflight', 'smoke', 'verify', 'extract', 'verify', 'account']),
-                         *(['preflight', 'pilot', 'verify', 'extract', 'verify', 'account'])]
+        assert calls == [
+            'preflight',
+            'preflight',
+            'smoke',
+            'verify',
+            'extract',
+            'verify',
+            'account',
+            'preflight',
+            'pilot',
+            'verify',
+            'extract',
+            'verify',
+            'account',
+        ]
         assert '\tqueue\tcomplete' in events
