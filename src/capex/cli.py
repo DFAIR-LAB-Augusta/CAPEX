@@ -113,7 +113,9 @@ def main() -> int:
             print('PASS: passive capture preflight')
             return 0
         ensure_capture_directories(config)
-        CaptureSession(runner=CommandRunner(), config=config).run_passive()
+        CaptureSession(runner=CommandRunner(), config=config).run_passive(
+            min_free_bytes=args.min_free_mib * 1024 * 1024,
+        )
         return 0
 
     devices = load_devices(args.devices).devices

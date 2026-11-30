@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import shutil
+
+import pytest
 
 from capex.attacks import hulk
 from capex.models import CaptureConfig, CommandAttackConfig, DeviceConfig, HulkAttackConfig
@@ -191,3 +194,24 @@ def test_passive_capture_collects_one_session_without_commands(tmp_path, monkeyp
     assert metadata['ended_at_utc'].endswith('+00:00')
     assert metadata['capture_statistics']['dropped_by_kernel'] is None
     assert metadata['pcap_sha256'] is None
+
+
+def test_passive_capture_stops_on_storage_reserve(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr('capex.services.capture_session.time.sleep', lambda _seconds: None)
+    monkeypatch.setattr(
+        'capex.services.capture_session.shutil.disk_usage',
+        lambda _path: shutil._ntuple_diskusage(100, 99, 1),
+    )
+    config = CaptureConfig(
+        interface='mirror0',
+        capture_only=True,
+        duration_seconds=60,
+        output_dir=tmp_path,
+        log_dir=tmp_path,
+    )
+    runner = _RecordingRunner()
+    with pytest.raises(RuntimeError, match='storage reserve breached'):
+        CaptureSession(runner=runner, config=config).run_passive(min_free_bytes=2)
+    assert runner.processes[0].terminated
+    (metadata_path,) = tmp_path.glob('*_metadata.json')
+    assert json.loads(metadata_path.read_text())['status'] == 'failed'
