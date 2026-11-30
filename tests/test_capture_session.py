@@ -195,6 +195,7 @@ def test_passive_capture_collects_one_session_without_commands(tmp_path, monkeyp
     assert metadata['capture_statistics']['dropped_by_kernel'] is None
     assert metadata['pcap_sha256'] is None
 
+
 def test_passive_capture_stops_on_storage_reserve(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr('capex.services.capture_session.time.sleep', lambda _seconds: None)
     monkeypatch.setattr(
