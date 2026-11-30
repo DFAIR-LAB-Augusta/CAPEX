@@ -24,7 +24,8 @@ def test_packet_accounting(tmp_path, monkeypatch, udp_count) -> None:
         display_filter = args[args.index('-Y') + 1]
         assert '!icmp && !icmpv6' in display_filter
         count = 2 if 'ip.proto == 6' in display_filter else udp_count
-        return subprocess.CompletedProcess(args, 0, '1\n' * count, '')
+        kwargs['stdout'].write('1\n' * count)
+        return subprocess.CompletedProcess(args, 0)
 
     monkeypatch.setattr(module.subprocess, 'run', fake_run)
     if udp_count == 1:
