@@ -1,0 +1,163 @@
+# RG3 known-class attack set (12 attack classes + benign = 13 known classes).
+# Generated from configs/attacks.yaml; do not edit attack parameters here
+# without recording the change in the session notes.
+#
+# Held-out classes (excluded from training and calibration, not listed here):
+#   hulk_http_flood, banner_grab_http, http_fuzz, hydra_telnet_mirai_creds,
+#   mdns_reflection, arp_spoof_bidirectional_mitm, c2_dns_beacon,
+#   dns_tunnel_exfil
+# Excluded from RG3 entirely: config_tamper_setup_cgi, config_tamper_tr064_soap
+#
+# PENDING DECISION: http_flood runs `hping3 -S -p 80`, a TCP SYN flood to
+# port 80 with no HTTP payload. It is disabled until it is either replaced by
+# real HTTP request traffic or relabeled. Do not enable it as-is.
+#
+# Lab addressing: VLAN 30 (192.168.30.0/24). Attacker host hp-lap, enp0s25.
+# arp_spoof_gateway_mitm: CAPEX does not enable IP forwarding, so each run
+# drops the target's traffic for duration_seconds (interception without relay).
+# ssdp_reflection: spoofed victim 192.168.30.250 must be an unassigned address
+# outside the DHCP pool, so reflected replies stay on VLAN 30 and are not
+# routed off-network. The original 192.168.1.250 decoy is off-subnet here.
+attacks:
+- name: tcp_syn_flood
+  label: TCP_SYN_Flood
+  enabled: true
+  repeats: 3
+  command:
+  - hping3
+  - -S
+  - -c
+  - '100'
+  - -p
+  - '443'
+  - '{target_ip}'
+- name: udp_flood
+  label: UDP_Flood
+  enabled: true
+  repeats: 3
+  command:
+  - hping3
+  - --udp
+  - -c
+  - '100'
+  - -p
+  - '53'
+  - '{target_ip}'
+- name: http_flood
+  label: HTTP_Flood
+  enabled: false
+  repeats: 3
+  command:
+  - hping3
+  - -S
+  - -c
+  - '100'
+  - -p
+  - '80'
+  - '{target_ip}'
+- name: xmas_flood
+  label: XMAS_Flood
+  enabled: true
+  repeats: 3
+  command:
+  - nmap
+  - -sX
+  - -p
+  - 1-100
+  - '{target_ip}'
+- name: nmap_service_detection
+  label: Nmap_Service_Detection
+  enabled: true
+  repeats: 3
+  command:
+  - nmap
+  - -sV
+  - -p
+  - 1-1000
+  - '{target_ip}'
+- name: ssdp_discovery
+  label: SSDP_Discovery
+  kind: ssdp_discovery
+  enabled: true
+  repeats: 3
+  timeout_seconds: 3
+- name: hydra_http_default_creds
+  label: Hydra_HTTP_Default_Creds
+  kind: hydra_brute_force
+  enabled: true
+  repeats: 3
+  service: http-get
+  port: 80
+  username_list:
+  - admin
+  - root
+  password_list:
+  - admin
+  - '1234'
+  - password
+  max_attempts: 6
+  tasks: 1
+- name: slowloris
+  label: Slowloris
+  enabled: true
+  repeats: 3
+  command:
+  - slowhttptest
+  - -c
+  - '1000'
+  - -H
+  - -i
+  - '10'
+  - -r
+  - '200'
+  - -t
+  - GET
+  - -u
+  - http://{target_ip}/
+  - -x
+  - '24'
+  - -p
+  - '3'
+- name: c2_beacon
+  label: C2_Beacon
+  kind: c2_beacon
+  enabled: true
+  repeats: 5
+  port: 80
+  path: /check-in
+  jitter_seconds: 5
+  timeout_seconds: 5
+- name: exfil_sim
+  label: Exfil_Sim
+  kind: exfil_sim
+  enabled: true
+  repeats: 3
+  port: 80
+  path: /upload
+  payload_size_bytes: 2000000
+  chunk_size_bytes: 65536
+  timeout_seconds: 10
+- name: ssdp_reflection
+  label: SSDP_Reflection
+  enabled: true
+  repeats: 3
+  command:
+  - hping3
+  - --spoof
+  - 192.168.30.250
+  - --udp
+  - -c
+  - '5'
+  - -p
+  - '1900'
+  - -E
+  - configs/payloads/ssdp_msearch.txt
+  - '{target_ip}'
+- name: arp_spoof_gateway_mitm
+  label: ARP_Spoof_Gateway_MITM
+  kind: arp_spoof
+  enabled: true
+  repeats: 2
+  interface: enp0s25
+  gateway_ip: 192.168.30.1
+  duration_seconds: 30
