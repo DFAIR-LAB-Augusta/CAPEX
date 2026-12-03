@@ -76,3 +76,65 @@ def test_ground_truth_row_written_when_executor_raises(tmp_path, monkeypatch) ->
     assert len(rows) == 1
     assert rows[0]['label'] == 'A'
     assert float(rows[0]['end_unix']) >= float(rows[0]['start_unix'])
+
+
+class _ResultRunner:
+    def __init__(self, *, fail_on: str) -> None:
+        self.fail_on = fail_on
+
+    def run(self, args, *, check=True, cwd=None):
+        from capex.runner import CompletedCommand
+
+        code = 1 if self.fail_on in args else 0
+        return CompletedCommand(args=tuple(args), returncode=code, stdout='out', stderr='err' if code else '')
+
+    def popen(self, args, *, cwd=None):
+        raise AssertionError('not used')
+
+
+def test_failed_attack_is_recorded_and_schedule_continues_when_enabled(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr('capex.services.capture_session.time.sleep', lambda _seconds: None)
+    config = CaptureConfig(
+        duration_seconds=100,
+        safe_period_seconds=10,
+        output_dir=tmp_path,
+        log_dir=tmp_path,
+        continue_on_attack_failure=True,
+    )
+    session = CaptureSession(runner=_ResultRunner(fail_on='a'), config=config)
+    gt_path = tmp_path / 'dev1_SID_GT.csv'
+
+    session._run_attacks(
+        device=DeviceConfig(name='dev1', ip='192.168.1.9'),
+        attacks=_attacks(),
+        log_path=tmp_path / 'log.txt',
+        ground_truth_path=gt_path,
+        session_id='SID',
+    )
+
+    gt_rows = list(csv.DictReader(gt_path.read_text(encoding='utf-8').splitlines()))
+    assert [row['label'] for row in gt_rows] == ['A', 'B']
+    outcomes = list(csv.DictReader((tmp_path / 'dev1_SID_OUTCOME.csv').read_text(encoding='utf-8').splitlines()))
+    assert [(row['label'], row['status'], row['returncode']) for row in outcomes] == [
+        ('A', 'failed', '1'),
+        ('B', 'completed', '0'),
+    ]
+    assert outcomes[0]['stderr_file'] == 'dev1_SID_A_1.stderr.txt'
+    assert (tmp_path / 'dev1_SID_A_1.stderr.txt').read_text(encoding='utf-8') == 'err'
+    assert 'FAILED CommandExecutionError' in (tmp_path / 'log.txt').read_text(encoding='utf-8')
+
+
+def test_failed_attack_still_stops_schedule_by_default(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr('capex.services.capture_session.time.sleep', lambda _seconds: None)
+    session = _session(tmp_path, _ResultRunner(fail_on='a'))
+    gt_path = tmp_path / 'dev1_SID_GT.csv'
+    with pytest.raises(Exception, match='exit code 1'):
+        session._run_attacks(
+            device=DeviceConfig(name='dev1', ip='192.168.1.9'),
+            attacks=_attacks(),
+            log_path=tmp_path / 'log.txt',
+            ground_truth_path=gt_path,
+            session_id='SID',
+        )
+    outcomes = list(csv.DictReader((tmp_path / 'dev1_SID_OUTCOME.csv').read_text(encoding='utf-8').splitlines()))
+    assert [(row['label'], row['status']) for row in outcomes] == [('A', 'failed')]
