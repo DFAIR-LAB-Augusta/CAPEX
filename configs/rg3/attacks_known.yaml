@@ -8,9 +8,13 @@
 #   dns_tunnel_exfil
 # Excluded from RG3 entirely: config_tamper_setup_cgi, config_tamper_tr064_soap
 #
-# PENDING DECISION: http_flood runs `hping3 -S -p 80`, a TCP SYN flood to
-# port 80 with no HTTP payload. It is disabled until it is either replaced by
-# real HTTP request traffic or relabeled. Do not enable it as-is.
+# http_flood: application-layer HTTP GET flood using ApacheBench (apache2-utils):
+# 20 concurrent clients sending identical GET / requests for 30 seconds.
+# Replaces the original `hping3 -S -p 80` entry, which produced only TCP SYN
+# packets and duplicated TCP_SYN_Flood. Deliberately distinct from the held-out
+# HULK_HTTP_Flood (randomized, cache-busting URLs and headers). Wrapped in sh so
+# a closed port 80 does not abort the remaining attacks for that device; the ab
+# exit status is echoed into the attack output.
 #
 # Lab addressing: VLAN 30 (192.168.30.0/24). Attacker host hp-lap, enp0s25.
 # arp_spoof_gateway_mitm: CAPEX does not enable IP forwarding, so each run
@@ -45,16 +49,12 @@ attacks:
   - '{target_ip}'
 - name: http_flood
   label: HTTP_Flood
-  enabled: false
+  enabled: true
   repeats: 3
   command:
-  - hping3
-  - -S
+  - sh
   - -c
-  - '100'
-  - -p
-  - '80'
-  - '{target_ip}'
+  - ab -r -s 5 -t 30 -c 20 http://{target_ip}/ ; echo ab_exit=$?
 - name: xmas_flood
   label: XMAS_Flood
   enabled: true
