@@ -1,0 +1,44 @@
+# RG3 device inventory, VLAN 30 (192.168.30.0/24). Inventory revision: rg3-vlan30-r1
+# Source: addresses observed in an accepted RG3 baseline PCAP, mapped to the
+# operator's documented device inventory. Identities have NOT yet been
+# confirmed by MAC address; confirm and record MACs before the first attack session.
+# Supersedes configs/devices.yaml (historical 192.168.1.0/24 addressing), which is kept unchanged.
+devices:
+  - name: nestCam
+    ip: 192.168.30.110
+    enabled: true
+  - name: RingDoorbell
+    ip: 192.168.30.151
+    enabled: true
+  - name: googleNestMini
+    ip: 192.168.30.203
+    enabled: true
+  - name: phillipsHub
+    ip: 192.168.30.153
+    enabled: true
+  - name: amazonAlexa
+    ip: 192.168.30.142
+    enabled: true
+  - name: galaxyA71
+    ip: 192.168.30.117
+    enabled: true
+  - name: roborockVacc
+    ip: 192.168.30.181
+    enabled: true
+  - name: okpVacc
+    ip: 192.168.30.188
+    enabled: true
+  - name: niteBirdBulb1
+    ip: 192.168.30.214
+    enabled: true
+  - name: niteBirdBulb2
+    ip: 192.168.30.199
+    enabled: true
+  - name: longPlus-Cam
+    ip: 192.168.30.220
+    enabled: true
+  - name: kasaSmartPlug
+    ip: 192.168.30.216
+    enabled: true
+  # Do not run
+  # - name: HentleSmartLock
