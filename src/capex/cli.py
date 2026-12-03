@@ -41,6 +41,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument('--interface', help='Explicit tcpdump capture interface')
     parser.add_argument('--capture-only', action='store_true', help='Collect passive traffic without executing attacks')
     parser.add_argument(
+        '--continue-on-attack-failure',
+        action='store_true',
+        help='Record a failed attack invocation and continue with the remaining schedule instead of stopping',
+    )
+    parser.add_argument(
         '--duration-seconds',
         type=int,
         default=8 * 60 * 60,
@@ -96,6 +101,7 @@ def main() -> int:
     config = CaptureConfig(
         interface=args.interface,
         capture_only=args.capture_only,
+        continue_on_attack_failure=args.continue_on_attack_failure,
         duration_seconds=args.duration_seconds,
         safe_period_seconds=args.safe_period_seconds,
         output_dir=args.output_dir,

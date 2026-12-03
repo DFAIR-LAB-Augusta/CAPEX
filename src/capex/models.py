@@ -224,6 +224,7 @@ class CaptureConfig(BaseModel):
     tcpdump_binary: str = 'tcpdump'
     interface: str | None = Field(default=None, min_length=1)
     capture_only: bool = False
+    continue_on_attack_failure: bool = False
 
 
 class DeviceFile(BaseModel):
