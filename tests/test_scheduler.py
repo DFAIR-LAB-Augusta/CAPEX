@@ -41,3 +41,14 @@ def test_build_schedule_skips_attacks_with_zero_repeats() -> None:
 
 def test_build_schedule_empty_when_no_attacks() -> None:
     assert build_schedule(repeats_per_attack=[], allowed_duration_seconds=100) == []
+
+
+def test_build_schedule_staggers_first_repeats() -> None:
+    schedule = build_schedule(
+        repeats_per_attack=[3, 3, 3, 3],
+        allowed_duration_seconds=1200,
+    )
+    offsets = [item.offset_seconds for item in schedule]
+    assert len(set(offsets)) == len(offsets)
+    assert min(b - a for a, b in zip(offsets, offsets[1:])) == 100.0
+    assert max(offsets) < 1200
