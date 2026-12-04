@@ -26,6 +26,20 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 GROUND_TRUTH_HEADER = ('session_id', 'device', 'target_ip', 'label', 'attempt', 'start_unix', 'end_unix')
+OUTCOME_HEADER = (
+    'session_id',
+    'device',
+    'target_ip',
+    'label',
+    'attempt',
+    'start_unix',
+    'end_unix',
+    'status',
+    'returncode',
+    'error',
+    'stdout_file',
+    'stderr_file',
+)
 
 
 class CaptureSession:
@@ -165,16 +179,25 @@ class CaptureSession:
 
         started_at = time.time()
 
+        outcome_path = ground_truth_path.with_name(ground_truth_path.name.replace('_GT.csv', '_OUTCOME.csv'))
+        if outcome_path == ground_truth_path:
+            outcome_path = ground_truth_path.with_suffix('.outcome.csv')
+
         with (
             log_path.open('x', encoding='utf-8') as handle,
             ground_truth_path.open('x', encoding='utf-8', newline='') as csv_handle,
+            outcome_path.open('x', encoding='utf-8', newline='') as outcome_handle,
         ):
             writer = csv.writer(csv_handle)
             writer.writerow(GROUND_TRUTH_HEADER)
             csv_handle.flush()
+            outcome_writer = csv.writer(outcome_handle)
+            outcome_writer.writerow(OUTCOME_HEADER)
+            outcome_handle.flush()
 
             for item in schedule:
                 attack = enabled_attacks[item.attack_index]
+                attempt = item.repeat_index + 1
 
                 target_time = started_at + item.offset_seconds
                 sleep_for = target_time - time.time()
@@ -183,19 +206,49 @@ class CaptureSession:
 
                 executor = self._registry.resolve(attack)
                 start = time.time()
+                detail = None
+                failure: Exception | None = None
                 try:
                     detail = executor.execute(device=device)
+                except Exception as exc:
+                    failure = exc
                 finally:
                     end = time.time()
-                    writer.writerow(
-                        [session_id, device.name, device.ip, attack.label, item.repeat_index + 1, start, end],
-                    )
+                    writer.writerow([session_id, device.name, device.ip, attack.label, attempt, start, end])
                     csv_handle.flush()
+                    result = getattr(executor, 'last_result', None)
+                    stdout_file = _write_stream(
+                        result, 'stdout', ground_truth_path.parent, session_id, device.name, attack.label, attempt
+                    )
+                    stderr_file = _write_stream(
+                        result, 'stderr', ground_truth_path.parent, session_id, device.name, attack.label, attempt
+                    )
+                    outcome_writer.writerow(
+                        [
+                            session_id,
+                            device.name,
+                            device.ip,
+                            attack.label,
+                            attempt,
+                            start,
+                            end,
+                            'failed' if failure is not None else 'completed',
+                            getattr(result, 'returncode', ''),
+                            f'{type(failure).__name__}: {failure}' if failure is not None else '',
+                            stdout_file,
+                            stderr_file,
+                        ],
+                    )
+                    outcome_handle.flush()
+
+                if failure is not None:
+                    LOGGER.error('Attack %s attempt %s failed for %s: %s', attack.label, attempt, device.name, failure)
+                    detail = f'FAILED {type(failure).__name__}: {failure}'
 
                 line = (
                     'Attack: '
                     f'{attack.label}, '
-                    f'Attempt: {item.repeat_index + 1}, '
+                    f'Attempt: {attempt}, '
                     f'Unix Time: {start}, '
                     f'Time Since Start: {start - started_at}, '
                     f'End Unix Time: {end}, '
@@ -206,6 +259,20 @@ class CaptureSession:
                     line += f', {detail}'
                 handle.write(line + '\n')
                 handle.flush()
+
+                if failure is not None and not self._config.continue_on_attack_failure:
+                    raise failure
+
+
+def _write_stream(result, stream: str, directory, session_id: str, device: str, label: str, attempt: int) -> str:
+    """Retain a non-empty stdout/stderr stream from an external command; return its file name."""
+    text = getattr(result, stream, None)
+    if not text:
+        return ''
+    path = directory / f'{device}_{session_id}_{label}_{attempt}.{stream}.txt'
+    with path.open('x', encoding='utf-8') as handle:
+        handle.write(text)
+    return path.name
 
 
 def _package_provenance(name: str) -> dict:
