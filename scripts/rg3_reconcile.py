@@ -41,6 +41,7 @@ SPOOFED_SOURCE = {'SSDP_Reflection', 'MDNS_Reflection'}
 ARP_LABELS = {'ARP_Spoof_Gateway_MITM', 'ARP_Spoof_Bidirectional_MITM'}
 
 PRE_PAD = 1.0
+DURATION_SCALE = {'seconds': 1.0, 'microseconds': 1e-6}
 POST_PAD = 5.0
 
 TSHARK_FIELDS = (
@@ -248,6 +249,14 @@ def parse_flow_time(value: str, offset: float) -> float | None:
         return float(value) + offset
     except ValueError:
         pass
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        parsed = None
+    if parsed is not None:
+        if parsed.tzinfo is None:
+            parsed = parsed.astimezone()
+        return parsed.timestamp() + offset
     for fmt in ('%Y-%m-%d %H:%M:%S.%f', '%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H:%M:%S.%f', '%Y-%m-%dT%H:%M:%S'):
         try:
             parsed = datetime.strptime(value, fmt)
@@ -262,8 +271,10 @@ def parse_flow_time(value: str, offset: float) -> float | None:
 REQUIRED_FLOW_COLUMNS = {'src_ip', 'dst_ip', 'src_port', 'dst_port', 'protocol', 'timestamp', 'flow_duration'}
 
 
-def label_flow(row: dict, start: float, *, index: WindowIndex, attacker: str, decoy: str) -> tuple:
-    duration = float(row['flow_duration'] or 0) / 1e6
+def label_flow(
+    row: dict, start: float, *, index: WindowIndex, attacker: str, decoy: str, duration_scale: float = 1.0
+) -> tuple:
+    duration = float(row['flow_duration'] or 0) * duration_scale
     end = start + max(duration, 0.0)
     src, dst = row['src_ip'], row['dst_ip']
     pair = {src, dst}
@@ -292,7 +303,9 @@ def label_flow(row: dict, start: float, *, index: WindowIndex, attacker: str, de
     return 'background', '', 'no attacker or decoy endpoint'
 
 
-def choose_offset(rows: list[dict], *, index: WindowIndex, attacker: str) -> tuple[float, dict]:
+def choose_offset(
+    rows: list[dict], *, index: WindowIndex, attacker: str, duration_scale: float = 1.0
+) -> tuple[float, dict]:
     """Pick the whole-hour shift that best aligns attacker flows with attempt windows."""
     probe = [r for r in rows if attacker in (r['src_ip'], r['dst_ip'])][:5000]
     scores = {}
@@ -304,7 +317,7 @@ def choose_offset(rows: list[dict], *, index: WindowIndex, attacker: str) -> tup
             if start is None:
                 continue
             other = row['dst_ip'] if row['src_ip'] == attacker else row['src_ip']
-            if index.overlapping(other, start, start + float(row['flow_duration'] or 0) / 1e6):
+            if index.overlapping(other, start, start + float(row['flow_duration'] or 0) * duration_scale):
                 matched += 1
         scores[hours] = matched
     best = max(scores, key=lambda h: (scores[h], -abs(h)))
@@ -333,6 +346,12 @@ def main() -> int:
     parser.add_argument('--gateway-ip', required=True)
     parser.add_argument('--gateway-mac', required=True)
     parser.add_argument('--http-port', default='80')
+    parser.add_argument(
+        '--flow-duration-unit',
+        choices=sorted(DURATION_SCALE),
+        default='seconds',
+        help='unit of the flow_duration column (the pinned CICFlowMeter fork writes seconds)',
+    )
     args = parser.parse_args()
 
     (pcap,) = sorted((args.session / 'raw').glob('*.pcap'))
@@ -364,7 +383,8 @@ def main() -> int:
         if missing:
             raise SystemExit(f'Flow CSV lacks columns: {sorted(missing)}')
         rows = list(reader)
-    offset, alignment = choose_offset(rows, index=index, attacker=args.attacker_ip)
+    scale = DURATION_SCALE[args.flow_duration_unit]
+    offset, alignment = choose_offset(rows, index=index, attacker=args.attacker_ip, duration_scale=scale)
 
     flow_counts: Counter = Counter()
     flow_rows = []
@@ -483,6 +503,14 @@ def main() -> int:
     ):
         if stats.get(key):
             warnings.append(f'{key}={stats[key]}')
+    attributed = sum(a.to_target + a.decoy_to_target + a.arp_spoofed for a in attempts)
+    outside = stats.get('attacker_to_target_outside_windows', 0)
+    if attributed == 0 and outside == 0:
+        warnings.insert(
+            0,
+            'NO attacker-to-target or spoofed frames anywhere in the passive PCAP: attack traffic did not '
+            'cross the mirrored link, or the attacker/decoy addresses are wrong',
+        )
     if flow_counts.get('ambiguous'):
         warnings.append(f'ambiguous flows={flow_counts["ambiguous"]}')
     if unparsed:
@@ -500,6 +528,7 @@ def main() -> int:
             'decoy_ip': args.decoy_ip,
             'gateway_ip': args.gateway_ip,
             'http_port': args.http_port,
+            'flow_duration_unit': args.flow_duration_unit,
             'pre_pad_s': PRE_PAD,
             'post_pad_s': POST_PAD,
         },
