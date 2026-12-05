@@ -150,6 +150,8 @@ attacks:
   - '5'
   - -p
   - '1900'
+  - -d
+  - '94'
   - -E
   - configs/payloads/ssdp_msearch.txt
   - '{target_ip}'
