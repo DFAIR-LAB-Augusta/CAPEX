@@ -94,7 +94,7 @@ def test_flow_labels() -> None:
     assert flow(ATTACKER, DEV, 150) == 'TCP_SYN_Flood'
     assert flow(DEV, ATTACKER, 350) == 'quarantine:no_capture_evidence'
     assert flow(ATTACKER, DEV, 1000) == 'unattributed_attacker'
-    assert flow(ATTACKER, DEV, 199, duration_s=150.0) == 'ambiguous'
+    assert flow(ATTACKER, DEV, 199, duration_s=150.0) == 'TCP_SYN_Flood'  # attributed by start time
     assert flow(DEV, '8.8.8.8', 510) == 'review:arp_window_victim'
     assert flow(DEV, '8.8.8.8', 1000) == 'background'
 
@@ -105,3 +105,23 @@ def test_parse_flow_time() -> None:
     assert rec.parse_flow_time('not a time', 0) is None
     assert rec.parse_flow_time('2026-12-03 08:00:00', 3600) is not None
     assert rec.parse_flow_time('2026-12-03T13:47:20.949472+00:00', 0) == 1796305640.949472
+
+
+def test_running_attempt_wins_over_previous_padding() -> None:
+    first = _attempt('TCP_SYN_Flood', 100, 200, attempt=1)
+    second = _attempt('SSDP_Discovery', 202, 203, attempt=1)
+    index = rec.WindowIndex([first, second])
+    stats = Counter()
+    _packet(stats, index, 202.1, src=ATTACKER, dst=DEV)  # inside second, inside first's padding
+    assert (first.to_target, second.to_target) == (0, 1)
+
+
+def test_flow_starting_between_adjacent_attempts_is_ambiguous() -> None:
+    first = _attempt('TCP_SYN_Flood', 100, 200)
+    second = _attempt('UDP_Flood', 203, 300)
+    for item in (first, second):
+        item.disposition = 'supported'
+    index = rec.WindowIndex([first, second])
+    row = {'src_ip': ATTACKER, 'dst_ip': DEV, 'flow_duration': '0.5'}
+    assert rec.label_flow(row, 202.5, index=index, attacker=ATTACKER, decoy=DECOY)[0] == 'ambiguous'
+    assert rec.label_flow(row, 200.5, index=index, attacker=ATTACKER, decoy=DECOY)[0] == 'TCP_SYN_Flood'

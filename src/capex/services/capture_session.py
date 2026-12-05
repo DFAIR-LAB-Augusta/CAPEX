@@ -195,11 +195,14 @@ class CaptureSession:
             outcome_writer.writerow(OUTCOME_HEADER)
             outcome_handle.flush()
 
+            previous_end: float | None = None
             for item in schedule:
                 attack = enabled_attacks[item.attack_index]
                 attempt = item.repeat_index + 1
 
                 target_time = started_at + item.offset_seconds
+                if previous_end is not None:
+                    target_time = max(target_time, previous_end + self._config.min_attack_gap_seconds)
                 sleep_for = target_time - time.time()
                 if sleep_for > 0:
                     time.sleep(sleep_for)
@@ -214,6 +217,7 @@ class CaptureSession:
                     failure = exc
                 finally:
                     end = time.time()
+                    previous_end = end
                     writer.writerow([session_id, device.name, device.ip, attack.label, attempt, start, end])
                     csv_handle.flush()
                     result = getattr(executor, 'last_result', None)
