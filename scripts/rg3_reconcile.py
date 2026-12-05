@@ -132,14 +132,25 @@ class WindowIndex:
         return set(self._by_ip)
 
     def at(self, ip: str, when: float) -> Attempt | None:
+        """Attempt responsible for a packet or flow starting at `when`.
+
+        An attempt whose own [start, end] contains the time wins. Otherwise the padding
+        decides: a time shortly before an attempt starts or shortly after one ends is
+        attributed to it, unless both neighbours claim it (then None, see `is_between`).
+        """
+        hits = self.candidates(ip, when)
+        return hits[0] if len(hits) == 1 else None
+
+    def candidates(self, ip: str, when: float) -> list[Attempt]:
         items = self._by_ip.get(ip)
         if not items:
-            return None
+            return []
         index = bisect.bisect_right(self._starts[ip], when) - 1
-        for candidate in items[max(index - 1, 0) : index + 1]:
-            if candidate.start - PRE_PAD <= when <= candidate.end + POST_PAD:
-                return candidate
-        return None
+        nearby = items[max(index - 1, 0) : index + 2]
+        strict = [a for a in nearby if a.start <= when <= a.end]
+        if strict:
+            return [max(strict, key=lambda a: a.start)]
+        return [a for a in nearby if a.start - PRE_PAD <= when <= a.end + POST_PAD]
 
     def overlapping(self, ip: str, start: float, end: float) -> list[Attempt]:
         items = self._by_ip.get(ip, [])
@@ -285,12 +296,11 @@ def label_flow(
         (other,) = others
         if other not in index.targets():
             return 'unattributed_attacker', '', 'attacker flow with a non-target endpoint'
-        hits = index.overlapping(other, start, end)
+        hits = index.candidates(other, start)
         if not hits:
-            return 'unattributed_attacker', '', 'outside every attempt window'
-        labels = {h.label for h in hits}
-        if len(labels) > 1:
-            return 'ambiguous', ';'.join(h.key for h in hits), 'overlaps attempts of different classes'
+            return 'unattributed_attacker', '', 'flow starts outside every attempt window'
+        if len({h.label for h in hits}) > 1:
+            return 'ambiguous', ';'.join(h.key for h in hits), 'flow starts in the padding of two attempts'
         hit = hits[0]
         hit.flows += 1
         if hit.disposition == 'supported':
@@ -317,7 +327,7 @@ def choose_offset(
             if start is None:
                 continue
             other = row['dst_ip'] if row['src_ip'] == attacker else row['src_ip']
-            if index.overlapping(other, start, start + float(row['flow_duration'] or 0) * duration_scale):
+            if index.candidates(other, start):
                 matched += 1
         scores[hours] = matched
     best = max(scores, key=lambda h: (scores[h], -abs(h)))

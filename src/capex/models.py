@@ -225,6 +225,7 @@ class CaptureConfig(BaseModel):
     interface: str | None = Field(default=None, min_length=1)
     capture_only: bool = False
     continue_on_attack_failure: bool = False
+    min_attack_gap_seconds: float = Field(default=0.0, ge=0)
 
 
 class DeviceFile(BaseModel):
