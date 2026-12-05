@@ -87,14 +87,14 @@ def test_flow_labels() -> None:
     arp.disposition = 'supported'
     index = rec.WindowIndex([syn, udp, arp])
 
-    def flow(src, dst, start, duration_us=1_000_000):
-        row = {'src_ip': src, 'dst_ip': dst, 'flow_duration': str(duration_us)}
+    def flow(src, dst, start, duration_s=1.0):
+        row = {'src_ip': src, 'dst_ip': dst, 'flow_duration': str(duration_s)}
         return rec.label_flow(row, start, index=index, attacker=ATTACKER, decoy=DECOY)[0]
 
     assert flow(ATTACKER, DEV, 150) == 'TCP_SYN_Flood'
     assert flow(DEV, ATTACKER, 350) == 'quarantine:no_capture_evidence'
     assert flow(ATTACKER, DEV, 1000) == 'unattributed_attacker'
-    assert flow(ATTACKER, DEV, 199, duration_us=150_000_000) == 'ambiguous'
+    assert flow(ATTACKER, DEV, 199, duration_s=150.0) == 'ambiguous'
     assert flow(DEV, '8.8.8.8', 510) == 'review:arp_window_victim'
     assert flow(DEV, '8.8.8.8', 1000) == 'background'
 
@@ -104,3 +104,4 @@ def test_parse_flow_time() -> None:
     assert rec.parse_flow_time('', 0) is None
     assert rec.parse_flow_time('not a time', 0) is None
     assert rec.parse_flow_time('2026-12-03 08:00:00', 3600) is not None
+    assert rec.parse_flow_time('2026-12-03T13:47:20.949472+00:00', 0) == 1796305640.949472
