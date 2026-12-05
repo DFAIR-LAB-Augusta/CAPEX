@@ -46,6 +46,12 @@ def build_parser() -> argparse.ArgumentParser:
         help='Record a failed attack invocation and continue with the remaining schedule instead of stopping',
     )
     parser.add_argument(
+        '--min-attack-gap-seconds',
+        type=float,
+        default=0.0,
+        help='Minimum quiet time between the end of one attack invocation and the start of the next',
+    )
+    parser.add_argument(
         '--duration-seconds',
         type=int,
         default=8 * 60 * 60,
@@ -102,6 +108,7 @@ def main() -> int:
         interface=args.interface,
         capture_only=args.capture_only,
         continue_on_attack_failure=args.continue_on_attack_failure,
+        min_attack_gap_seconds=args.min_attack_gap_seconds,
         duration_seconds=args.duration_seconds,
         safe_period_seconds=args.safe_period_seconds,
         output_dir=args.output_dir,

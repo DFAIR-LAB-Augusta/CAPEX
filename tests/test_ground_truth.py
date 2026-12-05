@@ -138,3 +138,40 @@ def test_failed_attack_still_stops_schedule_by_default(tmp_path, monkeypatch) ->
         )
     outcomes = list(csv.DictReader((tmp_path / 'dev1_SID_OUTCOME.csv').read_text(encoding='utf-8').splitlines()))
     assert [(row['label'], row['status']) for row in outcomes] == [('A', 'failed')]
+
+
+def test_min_attack_gap_delays_next_attempt(tmp_path, monkeypatch) -> None:
+    clock = {'now': 1000.0}
+    sleeps = []
+
+    def fake_time() -> float:
+        return clock['now']
+
+    def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        clock['now'] += seconds
+
+    class _SlowRunner(_Runner):
+        def run(self, args, *, check=True, cwd=None):
+            clock['now'] += 50.0  # each attack takes 50 s, longer than its slot
+
+    monkeypatch.setattr('capex.services.capture_session.time.time', fake_time)
+    monkeypatch.setattr('capex.services.capture_session.time.sleep', fake_sleep)
+    config = CaptureConfig(
+        duration_seconds=100,
+        safe_period_seconds=10,
+        output_dir=tmp_path,
+        log_dir=tmp_path,
+        min_attack_gap_seconds=30,
+    )
+    gt_path = tmp_path / 'dev1_SID_GT.csv'
+    CaptureSession(runner=_SlowRunner(), config=config)._run_attacks(
+        device=DeviceConfig(name='dev1', ip='192.168.1.9'),
+        attacks=_attacks(),
+        log_path=tmp_path / 'log.txt',
+        ground_truth_path=gt_path,
+        session_id='SID',
+    )
+    rows = list(csv.DictReader(gt_path.read_text(encoding='utf-8').splitlines()))
+    gap = float(rows[1]['start_unix']) - float(rows[0]['end_unix'])
+    assert gap >= 30
