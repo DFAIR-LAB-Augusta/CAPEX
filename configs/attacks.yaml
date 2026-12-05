@@ -184,6 +184,8 @@ attacks:
       - "5"
       - -p
       - "1900"
+      - -d
+      - "94"
       - -E
       - configs/payloads/ssdp_msearch.txt
       - "{target_ip}"
@@ -206,6 +208,8 @@ attacks:
       - "5"
       - -p
       - "5353"
+      - -d
+      - "46"
       - -E
       - configs/payloads/mdns_query.bin
       - "{target_ip}"
