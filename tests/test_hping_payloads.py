@@ -6,7 +6,11 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIGS = [ROOT / 'configs' / 'attacks.yaml', ROOT / 'configs' / 'rg3' / 'attacks_known.yaml']
+CONFIGS = [
+    ROOT / 'configs' / 'attacks.yaml',
+    ROOT / 'configs' / 'rg3' / 'attacks_known.yaml',
+    ROOT / 'configs' / 'rg3' / 'attacks_heldout.yaml',
+]
 
 
 def _hping_commands():
