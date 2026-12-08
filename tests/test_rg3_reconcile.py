@@ -125,3 +125,19 @@ def test_flow_starting_between_adjacent_attempts_is_ambiguous() -> None:
     row = {'src_ip': ATTACKER, 'dst_ip': DEV, 'flow_duration': '0.5'}
     assert rec.label_flow(row, 202.5, index=index, attacker=ATTACKER, decoy=DECOY)[0] == 'ambiguous'
     assert rec.label_flow(row, 200.5, index=index, attacker=ATTACKER, decoy=DECOY)[0] == 'TCP_SYN_Flood'
+
+
+def test_telnet_brute_force_needs_a_telnet_service() -> None:
+    probe = _attempt('Hydra_Telnet_Mirai_Creds', 100, 130)
+    index = rec.WindowIndex([probe])
+    stats = Counter()
+    _packet(stats, index, 101, src=ATTACKER, dst=DEV)
+    rec.dispose([probe], rec.device_services([probe]))
+    assert probe.disposition == 'no_service'
+
+    answered = _attempt('Hydra_Telnet_Mirai_Creds', 200, 230)
+    index = rec.WindowIndex([answered])
+    _packet(stats, index, 201, src=ATTACKER, dst=DEV)
+    _packet(stats, index, 201.1, src=DEV, dst=ATTACKER, sport='23', syn='1', ack='1')
+    rec.dispose([answered], rec.device_services([answered]))
+    assert answered.disposition == 'supported'

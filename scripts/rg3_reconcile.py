@@ -37,6 +37,8 @@ HTTP_DEPENDENT = {
     'HTTP_Fuzz',
     'HULK_HTTP_Flood',
 }
+TELNET_DEPENDENT = {'Hydra_Telnet_Mirai_Creds'}
+TELNET_PORT = '23'
 SPOOFED_SOURCE = {'SSDP_Reflection', 'MDNS_Reflection'}
 ARP_LABELS = {'ARP_Spoof_Gateway_MITM', 'ARP_Spoof_Bidirectional_MITM'}
 
@@ -74,6 +76,7 @@ class Attempt:
     from_target: int = 0
     decoy_to_target: int = 0
     http_synack: int = 0
+    telnet_synack: int = 0
     arp_spoofed: int = 0
     disposition: str = ''
     flows: int = 0
@@ -191,8 +194,11 @@ def attribute_packet(
             stats['target_to_attacker_outside_windows'] += 1
         else:
             hit.from_target += 1
-            if sport == http_port and syn in ('1', 'True') and ack in ('1', 'True'):
-                hit.http_synack += 1
+            if syn in ('1', 'True') and ack in ('1', 'True'):
+                if sport == http_port:
+                    hit.http_synack += 1
+                elif sport == TELNET_PORT:
+                    hit.telnet_synack += 1
     elif src == decoy and dst in targets:
         hit = index.at(dst, when)
         if hit is None:
@@ -225,13 +231,22 @@ def device_services(attempts: list[Attempt]) -> dict[str, dict]:
     services: dict[str, dict] = {}
     for item in attempts:
         entry = services.setdefault(
-            item.device, {'device': item.device, 'target_ip': item.target_ip, 'http_synack': 0, 'http_attempts': 0}
+            item.device,
+            {
+                'device': item.device,
+                'target_ip': item.target_ip,
+                'http_synack': 0,
+                'http_attempts': 0,
+                'telnet_synack': 0,
+            },
         )
+        entry['telnet_synack'] += item.telnet_synack
         if item.label in HTTP_DEPENDENT:
             entry['http_attempts'] += 1
             entry['http_synack'] += item.http_synack
     for entry in services.values():
         entry['serves_http'] = entry['http_synack'] > 0
+        entry['serves_telnet'] = entry['telnet_synack'] > 0
     return services
 
 
@@ -244,7 +259,9 @@ def dispose(attempts: list[Attempt], services: dict[str, dict]) -> None:
             item.disposition = 'supported' if item.decoy_to_target else 'no_capture_evidence'
         elif item.to_target == 0:
             item.disposition = 'no_capture_evidence'
-        elif item.label in HTTP_DEPENDENT and not services[item.device]['serves_http']:
+        elif (item.label in HTTP_DEPENDENT and not services[item.device]['serves_http']) or (
+            item.label in TELNET_DEPENDENT and not services[item.device]['serves_telnet']
+        ):
             item.disposition = 'no_service'
         else:
             item.disposition = 'supported'
@@ -468,9 +485,25 @@ def main() -> int:
     )
     write_csv(
         args.out / 'device_services.csv',
-        ['device', 'target_ip', 'serves_http', 'http_synack', 'http_dependent_attempts'],
         [
-            [s['device'], s['target_ip'], s['serves_http'], s['http_synack'], s['http_attempts']]
+            'device',
+            'target_ip',
+            'serves_http',
+            'http_synack',
+            'http_dependent_attempts',
+            'serves_telnet',
+            'telnet_synack',
+        ],
+        [
+            [
+                s['device'],
+                s['target_ip'],
+                s['serves_http'],
+                s['http_synack'],
+                s['http_attempts'],
+                s['serves_telnet'],
+                s['telnet_synack'],
+            ]
             for s in sorted(services.values(), key=lambda s: s['device'])
         ],
     )
@@ -545,6 +578,7 @@ def main() -> int:
         'attempts': len(attempts),
         'devices': sorted(services),
         'devices_serving_http': sorted(d for d, s in services.items() if s['serves_http']),
+        'devices_serving_telnet': sorted(d for d, s in services.items() if s['serves_telnet']),
         'attempt_dispositions_by_label': {k: dict(v) for k, v in sorted(disposition_by_label.items())},
         'flow_label_counts': dict(sorted(flow_counts.items())),
         'supported_attack_flows_by_label': dict(sorted(supported_flows.items())),
